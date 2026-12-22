@@ -6,3 +6,6 @@ Assets/
 
 # Private client paperwork (company papers, CRA profile, agreements) - never commit or publish
 *.pdf
+
+# Client deliverables (posters, messages) - not part of the website
+deliverables/
