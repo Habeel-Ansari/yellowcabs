@@ -13,19 +13,41 @@ document.addEventListener('DOMContentLoaded', () => {
   const toggle = document.querySelector('.nav-toggle');
   const nav = document.querySelector('.main-nav');
   if (toggle && nav) {
-    toggle.addEventListener('click', () => {
-      const open = nav.classList.toggle('is-open');
+    const pageParts = document.querySelectorAll('main, .site-footer, .call-bar');
+    const setMenu = (open) => {
+      nav.classList.toggle('is-open', open);
       toggle.classList.toggle('is-open', open);
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       document.body.style.overflow = open ? 'hidden' : '';
+      pageParts.forEach(el => { el.inert = open; });
+    };
+    const isOpen = () => nav.classList.contains('is-open');
+
+    toggle.addEventListener('click', () => {
+      setMenu(!isOpen());
+      if (isOpen()) nav.querySelector('a').focus();
     });
-    nav.querySelectorAll('a').forEach(link => {
-      link.addEventListener('click', () => {
-        nav.classList.remove('is-open');
-        toggle.classList.remove('is-open');
-        document.body.style.overflow = '';
-      });
+    nav.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { if (isOpen()) setMenu(false); }));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isOpen()) { setMenu(false); toggle.focus(); }
     });
+    // Rotating or widening to the desktop layout must not leave the page locked
+    window.matchMedia('(min-width: 761px)').addEventListener('change', (e) => {
+      if (e.matches && isOpen()) setMenu(false);
+    });
+  }
+
+  /* Phone call bar: shown whenever the hero's own call button is off screen */
+  const callBar = document.querySelector('.call-bar');
+  if (callBar) {
+    const heroCall = document.querySelector('.hero-actions a[href^="tel:"]');
+    if (heroCall && 'IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => {
+        callBar.classList.toggle('is-visible', !entry.isIntersecting);
+      }).observe(heroCall);
+    } else {
+      callBar.classList.add('is-visible');
+    }
   }
 
   /* Gallery lightbox (only present on gallery.html) */
@@ -34,6 +56,9 @@ document.addEventListener('DOMContentLoaded', () => {
     initGallery(galleryGrid);
   }
 });
+
+/* Photos shown before "Show all photos" is pressed */
+const GALLERY_FIRST = 16;
 
 function initGallery(grid) {
   const loading = document.querySelector('.gallery-loading');
@@ -45,6 +70,7 @@ function initGallery(grid) {
     items.forEach((item, i) => {
       const fig = document.createElement('figure');
       fig.dataset.index = i;
+      fig.hidden = i >= GALLERY_FIRST;
       fig.tabIndex = 0;
       fig.setAttribute('role', 'button');
       fig.setAttribute('aria-label', `Open photo ${i + 1} of ${items.length}, enlarged`);
@@ -56,6 +82,18 @@ function initGallery(grid) {
     });
     grid.appendChild(frag);
     if (loading) loading.remove();
+
+    const more = document.querySelector('.gallery-more button');
+    if (more && items.length > GALLERY_FIRST) {
+      more.textContent = `Show all ${items.length} photos`;
+      more.hidden = false;
+      more.addEventListener('click', () => {
+        const rest = grid.querySelectorAll('figure[hidden]');
+        rest.forEach(fig => { fig.hidden = false; });
+        more.hidden = true;
+        rest[0].focus({ preventScroll: true });
+      });
+    }
 
     setupLightbox(grid, items);
   } catch (err) {
@@ -127,6 +165,21 @@ function setupLightbox(grid, items) {
   prevBtn.addEventListener('click', () => show(current - 1));
   nextBtn.addEventListener('click', () => show(current + 1));
   lb.addEventListener('click', (e) => { if (e.target === lb) close(); });
+
+  /* Swipe between photos on touch screens */
+  let startX = null;
+  let startY = 0;
+  lb.addEventListener('touchstart', (e) => {
+    startX = e.touches.length === 1 ? e.touches[0].clientX : null;
+    startY = e.touches[0].clientY;
+  }, { passive: true });
+  lb.addEventListener('touchend', (e) => {
+    if (startX === null) return;
+    const dx = e.changedTouches[0].clientX - startX;
+    const dy = e.changedTouches[0].clientY - startY;
+    startX = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) show(current + (dx < 0 ? 1 : -1));
+  }, { passive: true });
 
   document.addEventListener('keydown', (e) => {
     if (!lb.classList.contains('is-open')) return;
